@@ -676,7 +676,172 @@
 
     function sayCurEn() { var x = qList[qIdx]; if (x) say(x.en, 'en-US'); }
     function sayEn(txt) { say(txt, 'en-US'); }
-// ... existing code ... -->
+
+    // 画面表示の切り替え
+    function show(id) {
+      var ids = ['v-home', 'v-quiz', 'v-res', 'v-list'];
+      for (var i = 0; i < ids.length; i++) {
+        var el = $(ids[i]);
+        if (el) el.classList.add('hidden');
+      }
+      var target = $(id);
+      if (target) target.classList.remove('hidden');
+      try { window.scrollTo(0, 0); } catch (e) {}
+    }
+
+    // ヘッダータブの切り替え
+    function switchTab(tab) {
+      stopSay();
+      $('nav-test').className = (tab === 'test') ? 'tab on' : 'tab';
+      $('nav-list').className = (tab === 'list') ? 'tab on' : 'tab';
+      if (tab === 'list') {
+        show('v-list');
+        renderList(true);
+      } else {
+        goHome();
+      }
+    }
+
+    // ホーム画面へ戻る
+    function goHome() {
+      ensureData();
+      updateStats();
+      $('nav-test').className = 'tab on';
+      $('nav-list').className = 'tab';
+      show('v-home');
+    }
+
+    // 習得状況グラフの更新
+    function updateStats() {
+      ensureData();
+      var ok = 0, ng = 0, un = 0;
+      for (var i = 0; i < DATA.length; i++) {
+        var st = prog[DATA[i].id];
+        if (st === 'mastered') ok++;
+        else if (st === 'review') ng++;
+        else un++;
+      }
+      var tot = DATA.length || 1;
+      $('st-ok').textContent = ok;
+      $('st-ng').textContent = ng;
+      $('st-un').textContent = un;
+      $('br-ok').style.width = ((ok / tot) * 100) + '%';
+      $('br-ng').style.width = ((ng / tot) * 100) + '%';
+      $('st-pct').textContent = '習得率 ' + Math.round((ok / tot) * 100) + '%（' + ok + ' / ' + tot + '問）';
+    }
+
+    // テストモード切り替え（入力／ノート書き）
+    function setMode(m) {
+      mode = m;
+      $('m-type').className = (m === 'type') ? 'ch on' : 'ch';
+      $('m-note').className = (m === 'note') ? 'ch on' : 'ch';
+    }
+
+    // 1回の問題数切り替え
+    function setCnt(c) {
+      qCount = c;
+      var bs = document.querySelectorAll('.cnt');
+      for (var i = 0; i < bs.length; i++) {
+        var v = parseInt(bs[i].getAttribute('data-c'), 10);
+        bs[i].className = (v === c) ? 'cnt on' : 'cnt';
+      }
+    }
+
+    // テストの開始と出題リストの作成
+    function startQuiz(customList) {
+      ensureData();
+      stopSay();
+
+      if (Array.isArray(customList) && customList.length > 0) {
+        qList = shuffle(customList);
+      } else {
+        var cat = $('sel-cat').value;
+        var scp = $('sel-scp').value;
+        var pool = [];
+        for (var i = 0; i < DATA.length; i++) {
+          if (cat === 'all' || String(DATA[i].cat) === cat) pool.push(DATA[i]);
+        }
+        if (pool.length === 0) {
+          toast('出題できる単語がありません');
+          return;
+        }
+        var lim = Math.min(qCount, pool.length);
+
+        if (scp === 'review') {
+          var revsOnly = [];
+          for (var j = 0; j < pool.length; j++) {
+            if (prog[pool[j].id] === 'review') revsOnly.push(pool[j]);
+          }
+          if (revsOnly.length === 0) {
+            toast('このジャンルに「要復習」の単語はありません');
+            return;
+          }
+          qList = shuffle(revsOnly).slice(0, lim);
+        } else if (scp === 'all') {
+          qList = shuffle(pool).slice(0, lim);
+        } else {
+          // おすすめ：期限が来た要復習を最大40%まで選び、未学習・既習の合間へ均等に散らす
+          var nextSess = sessCnt + 1;
+          var dueRevs = [], futureRevs = [], unseen = [], mastered = [];
+          for (var k = 0; k < pool.length; k++) {
+            var w = pool[k], st = prog[w.id];
+            if (st === 'review') {
+              var sc = sched[w.id];
+              if (!sc || sc.due <= nextSess) dueRevs.push(w);
+              else futureRevs.push(w);
+            } else if (st === 'mastered') {
+              mastered.push(w);
+            } else {
+              unseen.push(w);
+            }
+          }
+          // 待っている時間が長い要復習から優先して回収（同順位はランダム）
+          dueRevs = shuffle(dueRevs).sort(function (a, b) {
+            var da = (sched[a.id] && typeof sched[a.id].due === 'number') ? sched[a.id].due : 0;
+            var db = (sched[b.id] && typeof sched[b.id].due === 'number') ? sched[b.id].due : 0;
+            return da - db;
+          });
+          futureRevs = shuffle(futureRevs).sort(function (a, b) {
+            var da = (sched[a.id] && typeof sched[a.id].due === 'number') ? sched[a.id].due : 999999;
+            var db = (sched[b.id] && typeof sched[b.id].due === 'number') ? sched[b.id].due : 999999;
+            return da - db;
+          });
+
+          var maxRev = Math.max(1, Math.floor(lim * 0.4));
+          var pickedRevs = dueRevs.slice(0, maxRev);
+          var need = lim - pickedRevs.length;
+
+          var others = [];
+          var uShuf = shuffle(unseen);
+          for (var u = 0; u < uShuf.length && others.length < need; u++) others.push(uShuf[u]);
+          if (others.length < need) {
+            var mShuf = shuffle(mastered);
+            for (var m = 0; m < mShuf.length && others.length < need; m++) others.push(mShuf[m]);
+          }
+          // 枠が余る場合は、残りの要復習から補充
+          if (others.length < need) {
+            var remRevs = dueRevs.slice(maxRev).concat(futureRevs);
+            for (var r = 0; r < remRevs.length && (pickedRevs.length + others.length) < lim; r++) {
+              pickedRevs.push(remRevs[r]);
+            }
+          }
+          qList = interleave(pickedRevs, others);
+        }
+
+        sessCnt++;
+        wrongSeq = 0;
+        saveState();
+      }
+
+      qRes = [];
+      qIdx = 0;
+      answered = false;
+      $('nav-test').className = 'tab on';
+      $('nav-list').className = 'tab';
+      show('v-quiz');
+      renderQ();
+    }
+
     function renderQ() {
       answered = false;
       var it = qList[qIdx], tot = qList.length;
