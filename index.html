@@ -7,8 +7,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="中1英単語">
-  <link rel="icon" sizes="192x192" href="./icon.PNG">
-  <link rel="apple-touch-icon" sizes="180x180" href="./icon.PNG">
+  <link rel="icon" sizes="192x192" href="./icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icon.png">
   <title>中1英単語 音声読み上げテスト帳</title>
   <style>
     /* 超軽量インラインCSS（外部通信なし・即時描画用） */
@@ -213,7 +213,6 @@
         </div>
 
         <div class="optbox">
-          <label class="opt"><span>🔊 問題表示時に日本語を自動読み上げ</span><input id="o-ja" type="checkbox" checked></label>
           <label class="opt"><span>🗣️ 答え合わせ時に英語の発音を再生</span><input id="o-en" type="checkbox" checked></label>
         </div>
 
@@ -234,14 +233,12 @@
 
       <div class="card">
         <div class="q-cen">
-          <button type="button" onclick="sayCurJa()" class="pill p-in">🔊 日本語をもう1回聞く</button>
           <div>
             <div id="q-ja" class="q-ja"></div>
             <div id="q-sub" class="q-sub"></div>
           </div>
           <div id="h-area">
-            <button type="button" onclick="showHint()" class="pill p-am">💡 最初の文字のヒントを見る</button>
-            <p id="h-txt" class="hint en hidden"></p>
+            <button type="button" onclick="sayCurEn()" class="pill p-am">🔊 ヒント：英語の発音を聞く</button>
           </div>
         </div>
 
@@ -254,7 +251,7 @@
         </div>
 
         <div id="a-note" class="hidden" style="margin-top:16px">
-          <div class="nbox">📝 音声を聞いてノートに書けたら「答えを見る」を押しましょう。</div>
+          <div class="nbox">📝 ノートに英単語を書けたら「答えを見る」を押しましょう。</div>
           <button type="button" onclick="revealNote()" class="btn b-pri full">答えを見る</button>
         </div>
 
@@ -677,129 +674,9 @@
       } catch (e) {}
     }
 
-    function sayCurJa() { var x = qList[qIdx]; if (x) say(x.rja, 'ja-JP'); }
     function sayCurEn() { var x = qList[qIdx]; if (x) say(x.en, 'en-US'); }
     function sayEn(txt) { say(txt, 'en-US'); }
-
-    // 画面遷移＆統計
-    function show(id) {
-      var vs = ['v-home', 'v-quiz', 'v-res', 'v-list'];
-      for (var i = 0; i < vs.length; i++) {
-        var el = $(vs[i]);
-        if (el) el.classList[vs[i] === id ? 'remove' : 'add']('hidden');
-      }
-      try { window.scrollTo(0, 0); } catch (e) {}
-    }
-
-    function switchTab(t) {
-      ensureData();
-      stopSay();
-      $('nav-test').className = (t === 'test') ? 'tab on' : 'tab';
-      $('nav-list').className = (t === 'list') ? 'tab on' : 'tab';
-      if (t === 'list') {
-        renderList(true);
-        show('v-list');
-      } else {
-        updateStats();
-        show('v-home');
-      }
-    }
-
-    function goHome() { switchTab('test'); }
-
-    function updateStats() {
-      ensureData();
-      var tot = DATA.length, ok = 0, ng = 0;
-      for (var i = 0; i < tot; i++) {
-        var st = prog[DATA[i].id];
-        if (st === 'mastered') ok++;
-        else if (st === 'review') ng++;
-      }
-      $('st-ok').textContent = String(ok);
-      $('st-ng').textContent = String(ng);
-      $('st-un').textContent = String(tot - ok - ng);
-      $('br-ok').style.width = ((ok / tot) * 100) + '%';
-      $('br-ng').style.width = ((ng / tot) * 100) + '%';
-      $('st-pct').textContent = '習得率 ' + Math.round((ok / tot) * 100) + '%（' + ok + ' / ' + tot + '問）';
-    }
-
-    function setMode(m) {
-      mode = m;
-      $('m-type').className = (m === 'type') ? 'ch on' : 'ch';
-      $('m-note').className = (m === 'note') ? 'ch on' : 'ch';
-    }
-
-    function setCnt(c) {
-      qCount = c;
-      var bs = document.querySelectorAll('.cnt');
-      for (var i = 0; i < bs.length; i++) {
-        bs[i].className = (parseInt(bs[i].getAttribute('data-c'), 10) === c) ? 'cnt on' : 'cnt';
-      }
-    }
-
-    // テスト開始（分散復習＋インターリービング出題）
-    function startQuiz(custom) {
-      ensureData();
-      var pool = [];
-      wrongSeq = 0;
-
-      if (custom && custom.length > 0) {
-        pool = shuffle(custom);
-      } else {
-        var cat = $('sel-cat').value;
-        var scp = $('sel-scp').value;
-        var fil = [];
-        for (var i = 0; i < DATA.length; i++) {
-          if (cat === 'all' || String(DATA[i].cat) === cat) fil.push(DATA[i]);
-        }
-
-        if (scp === 'review') {
-          var rv = [];
-          for (var r = 0; r < fil.length; r++) if (prog[fil[r].id] === 'review') rv.push(fil[r]);
-          if (rv.length === 0) { toast('このジャンルに「要復習」はまだありません'); return; }
-          pool = shuffle(rv).slice(0, qCount);
-        } else if (scp === 'priority') {
-          sessCnt++;
-          saveState();
-          var due = [], fut = [], uns = [], mas = [];
-          for (var p = 0; p < fil.length; p++) {
-            var it = fil[p], st = prog[it.id];
-            if (st === 'review') {
-              var sc = sched[it.id];
-              var d = (sc && typeof sc.due === 'number') ? sc.due : sessCnt;
-              if (d <= sessCnt) due.push({ it: it, d: d, r: Math.random() });
-              else fut.push({ it: it, d: d, r: Math.random() });
-            } else if (st === 'mastered') mas.push(it);
-            else uns.push(it);
-          }
-          due.sort(function (a, b) { return a.d !== b.d ? a.d - b.d : a.r - b.r; });
-          fut.sort(function (a, b) { return a.d !== b.d ? a.d - b.d : a.r - b.r; });
-
-          var tgt = Math.min(qCount, fil.length);
-          var others = shuffle(uns).concat(shuffle(mas));
-          var over = 0;
-          for (var o = 0; o < due.length; o++) if (sessCnt - due[o].d >= 2) over++;
-          var cap = Math.max(1, Math.floor(tgt * 0.4));
-          if (over > cap) cap = Math.min(Math.ceil(tgt * 0.6), over);
-
-          var pRev = [], take = Math.min(due.length, cap);
-          for (var t1 = 0; t1 < take; t1++) pRev.push(due[t1].it);
-          var pOth = others.slice(0, tgt - pRev.length);
-          for (var t2 = take; t2 < due.length && pRev.length + pOth.length < tgt; t2++) pRev.push(due[t2].it);
-          for (var t3 = 0; t3 < fut.length && pRev.length + pOth.length < tgt; t3++) pRev.push(fut[t3].it);
-
-          pool = interleave(pRev, pOth);
-        } else {
-          pool = shuffle(fil).slice(0, qCount);
-        }
-      }
-
-      if (pool.length === 0) { toast('出題できる単語がありません'); return; }
-      qList = pool; qRes = []; qIdx = 0; answered = false;
-      show('v-quiz');
-      renderQ();
-    }
-
+// ... existing code ... -->
     function renderQ() {
       answered = false;
       var it = qList[qIdx], tot = qList.length;
@@ -811,7 +688,6 @@
       $('q-sub').textContent = wc > 1 ? '（' + wc + '語の表現）' : '（1語の単語）';
 
       $('h-area').classList.remove('hidden');
-      $('h-txt').classList.add('hidden');
       $('a-fb').classList.add('hidden');
       $('fb-bnr').classList.add('hidden');
       $('fb-diff').classList.add('hidden');
@@ -826,21 +702,6 @@
         $('a-type').classList.add('hidden');
         $('a-note').classList.remove('hidden');
       }
-
-      if ($('o-ja').checked) setTimeout(sayCurJa, 180);
-    }
-
-    function showHint() {
-      var it = qList[qIdx];
-      if (!it) return;
-      var ws = it.en.split(' '), out = [];
-      for (var i = 0; i < ws.length; i++) {
-        var u = '';
-        for (var j = 1; j < ws[i].length; j++) u += '＿';
-        out.push(ws[i].charAt(0) + u);
-      }
-      $('h-txt').textContent = out.join('  ');
-      $('h-txt').classList.remove('hidden');
     }
 
     function submitType() {
